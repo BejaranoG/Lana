@@ -1,9 +1,8 @@
-from datetime import date
-
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from ..config import today as config_today
 from ..auth import require_auth
 from ..database import get_db
 from ..models import GoalContribution, SavingsGoal
@@ -75,7 +74,7 @@ def add_contribution(goal_id: int, body: ContributionIn, db: Session = Depends(g
         GoalContribution(
             goal_id=goal_id,
             amount=body.amount,
-            date=body.date or date.today(),
+            date=body.date or config_today(),
             note=body.note,
         )
     )

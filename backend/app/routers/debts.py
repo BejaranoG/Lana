@@ -1,9 +1,8 @@
-from datetime import date
-
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from ..config import today as config_today
 from ..auth import require_auth
 from .. import credit
 from ..credit import simulation_items
@@ -86,7 +85,7 @@ def register_payment(debt_id: int, body: DebtPaymentIn, db: Session = Depends(ge
     payment = DebtPayment(
         debt_id=debt_id,
         amount=body.amount,
-        date=body.date or date.today(),
+        date=body.date or config_today(),
         note=body.note,
     )
     db.add(payment)

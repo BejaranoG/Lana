@@ -11,12 +11,14 @@ import math
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
+from . import config
+
 CENT = Decimal("0.01")
 
 
 def today() -> date:
-    """Un solo punto para "hoy" (los tests lo fijan)."""
-    return date.today()
+    """Un solo punto para "hoy" en la zona horaria de la app (los tests lo fijan)."""
+    return config.today()
 
 
 # ---------- Fechas ----------

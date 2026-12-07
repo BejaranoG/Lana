@@ -39,6 +39,7 @@ O el paquete completo como en producción: `npm run build` en `frontend/` y lueg
 | `TOKEN_DAYS` | Días que dura la sesión | `30` |
 | `DATABASE_URL` | Conexión a BD. Déjala vacía para SQLite | `sqlite:///./data/lana.db` |
 | `PORT` | Puerto (Railway lo inyecta solo) | `8000` |
+| `APP_TIMEZONE` | Zona horaria para decidir qué día es "hoy" (fechas de movimientos, vencimientos, atajos) | `America/Mexico_City` |
 
 Genera valores seguros con: `python3 -c "import secrets; print(secrets.token_urlsafe(32))"`
 

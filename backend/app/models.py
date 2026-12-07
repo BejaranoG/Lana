@@ -4,6 +4,7 @@ from decimal import Decimal
 from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, Numeric, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from .config import today
 from .database import Base
 
 
@@ -28,7 +29,7 @@ class Transaction(Base):
     amount: Mapped[float] = mapped_column(Float)
     category_id: Mapped[int | None] = mapped_column(ForeignKey("categories.id", ondelete="SET NULL"), nullable=True)
     note: Mapped[str] = mapped_column(String(200), default="")
-    date: Mapped[dt.date] = mapped_column(Date, default=dt.date.today)
+    date: Mapped[dt.date] = mapped_column(Date, default=today)
     created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=dt.datetime.utcnow)
 
     category: Mapped[Category | None] = relationship(back_populates="transactions")
@@ -67,7 +68,7 @@ class DebtPayment(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     debt_id: Mapped[int] = mapped_column(ForeignKey("debts.id", ondelete="CASCADE"))
     amount: Mapped[float] = mapped_column(Float)
-    date: Mapped[dt.date] = mapped_column(Date, default=dt.date.today)
+    date: Mapped[dt.date] = mapped_column(Date, default=today)
     note: Mapped[str] = mapped_column(String(200), default="")
 
     debt: Mapped[Debt] = relationship(back_populates="payments")
@@ -92,7 +93,7 @@ class GoalContribution(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     goal_id: Mapped[int] = mapped_column(ForeignKey("savings_goals.id", ondelete="CASCADE"))
     amount: Mapped[float] = mapped_column(Float)
-    date: Mapped[dt.date] = mapped_column(Date, default=dt.date.today)
+    date: Mapped[dt.date] = mapped_column(Date, default=today)
     note: Mapped[str] = mapped_column(String(200), default="")
 
     goal: Mapped[SavingsGoal] = relationship(back_populates="contributions")
@@ -168,7 +169,7 @@ class CardPayment(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     card_id: Mapped[int] = mapped_column(ForeignKey("credit_cards.id", ondelete="CASCADE"))
     amount: Mapped[Decimal] = mapped_column(Money)
-    date: Mapped[dt.date] = mapped_column(Date, default=dt.date.today)
+    date: Mapped[dt.date] = mapped_column(Date, default=today)
     note: Mapped[str] = mapped_column(String(200), default="")
     transaction_id: Mapped[int | None] = mapped_column(ForeignKey("transactions.id", ondelete="SET NULL"), nullable=True)
 
@@ -207,7 +208,7 @@ class LoanPayment(Base):
     amount: Mapped[Decimal] = mapped_column(Money)
     principal: Mapped[Decimal] = mapped_column(Money)  # lo que bajó el saldo (para revertir al borrar)
     is_extra: Mapped[bool] = mapped_column(Boolean, default=False)  # abono a capital: no cuenta como mensualidad
-    date: Mapped[dt.date] = mapped_column(Date, default=dt.date.today)
+    date: Mapped[dt.date] = mapped_column(Date, default=today)
     note: Mapped[str] = mapped_column(String(200), default="")
     transaction_id: Mapped[int | None] = mapped_column(ForeignKey("transactions.id", ondelete="SET NULL"), nullable=True)
 

@@ -1,5 +1,7 @@
 import os
+from datetime import date, datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 # Contraseña de acceso a la app (obligatoria en producción).
 APP_PASSWORD = os.getenv("APP_PASSWORD", "cambiame")
@@ -30,3 +32,11 @@ if DATABASE_URL.startswith("sqlite"):
 
 # Carpeta con el build del frontend (la llena el Dockerfile).
 STATIC_DIR = os.getenv("STATIC_DIR", str(Path(__file__).resolve().parents[2] / "frontend" / "dist"))
+
+# Zona horaria para decidir qué día es "hoy" (el servidor de Railway corre en UTC:
+# sin esto, después de las 6 pm en CDMX ya sería mañana).
+TIMEZONE = ZoneInfo(os.getenv("APP_TIMEZONE", "America/Mexico_City"))
+
+
+def today(now: datetime | None = None) -> date:
+    return (now or datetime.now(TIMEZONE)).astimezone(TIMEZONE).date()

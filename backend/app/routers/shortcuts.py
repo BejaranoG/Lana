@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from ..config import today as config_today
 from ..auth import require_api_token
 from ..database import get_db
 from ..models import Category, Transaction
@@ -48,12 +49,12 @@ def shortcut_transaction(body: ShortcutTransactionIn, db: Session = Depends(get_
         amount=body.amount,
         category_id=cat.id if cat else None,
         note=body.note,
-        date=date.today(),
+        date=config_today(),
     )
     db.add(tx)
     db.commit()
 
-    start, end = month_range(date.today().strftime("%Y-%m"))
+    start, end = month_range(config_today().strftime("%Y-%m"))
     month_total = db.scalar(
         select(func.coalesce(func.sum(Transaction.amount), 0.0)).where(
             Transaction.kind == "expense", Transaction.date >= start, Transaction.date < end
@@ -67,7 +68,7 @@ def shortcut_transaction(body: ShortcutTransactionIn, db: Session = Depends(get_
 
 @router.get("/summary")
 def shortcut_summary(db: Session = Depends(get_db)):
-    today = date.today()
+    today = config_today()
     start, end = month_range(today.strftime("%Y-%m"))
 
     def total(kind: str, s, e) -> float:

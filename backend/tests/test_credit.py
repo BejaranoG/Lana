@@ -1,9 +1,9 @@
-from datetime import date
+from datetime import date, datetime, timezone
 from decimal import Decimal
 
 import pytest
 
-from app import credit
+from app import config, credit
 from app.credit import (
     cut_after,
     cut_on_or_before,
@@ -21,6 +21,13 @@ TOKEN = {"X-Api-Token": "test-token"}
 @pytest.fixture(autouse=True)
 def hoy_fijo(monkeypatch):
     monkeypatch.setattr(credit, "today", lambda: HOY)
+
+
+# ---------- Zona horaria ----------
+def test_hoy_es_en_hora_de_mexico():
+    # 8 dic 02:00 UTC = 7 dic 20:00 en CDMX: todavía es 7
+    assert config.today(datetime(2026, 12, 8, 2, 0, tzinfo=timezone.utc)) == date(2026, 12, 7)
+    assert config.today(datetime(2026, 12, 8, 7, 0, tzinfo=timezone.utc)) == date(2026, 12, 8)
 
 
 # ---------- Fechas de corte y pago ----------
