@@ -123,12 +123,13 @@ lana/
 ├── backend/
 │   └── app/
 │       ├── main.py       # FastAPI, sirve el API y el build de React
-│       ├── models.py     # categorías, movimientos, presupuestos, deudas, metas
+│       ├── models.py     # categorías, movimientos, presupuestos, deudas, tarjetas, préstamos, metas
+│       ├── credit.py     # fechas de corte/pago, MSI, calendario de préstamos, próximos pagos
 │       ├── routers/      # un router por recurso (+ /api/shortcuts)
 │       └── ...
 └── frontend/             # React + Vite, PWA (manifest + service worker)
     └── src/
-        ├── pages/        # Inicio, Movimientos, Presupuestos, Deudas, Ahorro
+        ├── pages/        # Inicio, Movimientos, Presupuestos, Deudas (Próximos · Tarjetas · Préstamos · Plan), Ahorro
         └── components/   # captura rápida, gráficas SVG, modales
 ```
 

@@ -2,6 +2,18 @@ import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api'
 import { fmt, fmt0, monthsLabel, payoffDate } from '../format'
 import { Bar, Modal } from '../components/ui'
+import CreditPayForm from '../components/CreditPayForm'
+import Tarjetas, { CardForm, MsiForm, StatementForm } from './Tarjetas'
+import Prestamos, { LoanForm } from './Prestamos'
+import Proximos from './Proximos'
+
+const SECTIONS = [
+  ['proximos', 'Próximos'],
+  ['tarjetas', 'Tarjetas'],
+  ['prestamos', 'Préstamos'],
+  ['plan', 'Plan'],
+]
+const KIND_ICON = { debt: '⚖️', card: '💳', msi: '🛍', loan: '🏦' }
 
 function DebtForm({ debt, onClose, onSaved }) {
   const [form, setForm] = useState({
@@ -102,7 +114,7 @@ function PaymentForm({ debt, onClose, onSaved }) {
   )
 }
 
-function Simulator({ debts }) {
+function Simulator() {
   const [extra, setExtra] = useState('')
   const [result, setResult] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -120,13 +132,12 @@ function Simulator({ debts }) {
     }
   }
 
-  const minTotal = debts.reduce((s, d) => s + d.min_payment, 0)
-
   return (
     <div className="card">
       <div className="card-title">Plan de pago · ¿bola de nieve o avalancha?</div>
       <p className="small muted mb8">
-        Además de los mínimos ({fmt0(minTotal)}/mes), ¿cuánto extra le puedes meter al mes?
+        Incluye tus tarjetas (las MSI al 0%), préstamos y otras deudas. Además de los mínimos y mensualidades,
+        ¿cuánto extra le puedes meter al mes?
       </p>
       <div className="flex gap8">
         <input
@@ -144,6 +155,7 @@ function Simulator({ debts }) {
 
       {result && (
         <div className="mt14">
+          <p className="small muted mb8">Mínimos y mensualidades: <b className="num">{fmt0(result.min_total)}</b>/mes</p>
           {['avalanche', 'snowball'].map((key) => {
             const r = result[key]
             const isRec = result.recommended === key
@@ -172,7 +184,7 @@ function Simulator({ debts }) {
                     </div>
                     <div className="small muted mt8">
                       {r.order.map((o, i) => (
-                        <div key={o.debt_id}>{i + 1}. {o.name} — liquidada en {payoffDate(o.payoff_month)}</div>
+                        <div key={o.key}>{i + 1}. {KIND_ICON[o.kind]} {o.name} — liquidada en {payoffDate(o.payoff_month)}</div>
                       ))}
                     </div>
                   </>
@@ -198,36 +210,22 @@ function Simulator({ debts }) {
   )
 }
 
-export default function Deudas({ refreshKey }) {
-  const [debts, setDebts] = useState(null)
-  const [modal, setModal] = useState(null) // {type:'form', debt} | {type:'pay', debt}
-  const [tick, setTick] = useState(0)
-
-  const load = useCallback(() => {
-    api('/api/debts').then(setDebts).catch(() => {})
-  }, [])
-
-  useEffect(load, [load, refreshKey, tick])
-
-  if (!debts) return <span className="spin" />
-
-  const total = debts.reduce((s, d) => s + d.balance, 0)
-  const saved = () => { setModal(null); setTick((t) => t + 1) }
-
+function Plan({ debts, total, setModal }) {
   return (
     <>
       <div className="card hero" style={{ padding: '18px 16px' }}>
-        <div className="label">Deuda total</div>
+        <div className="label">Deuda total (tarjetas, préstamos y otras)</div>
         <div className="amount num neg" style={{ fontSize: 34, marginBottom: 0 }}>{fmt(total)}</div>
       </div>
 
-      {debts.length === 0 && (
-        <div className="empty card">
-          <div className="big">🕊</div>
-          Sin deudas registradas. Si tienes alguna, agrégala para armar tu plan de pago.
-        </div>
-      )}
+      {total > 0 && <Simulator />}
 
+      <div className="card-title" style={{ margin: '18px 4px 10px' }}>Otras deudas</div>
+      {debts.length === 0 && (
+        <p className="small muted mb8" style={{ padding: '0 4px' }}>
+          Para lo que no es tarjeta ni préstamo: un préstamo familiar, un adeudo, etc.
+        </p>
+      )}
       {debts.map((d) => {
         const paid = Math.max(0, d.original_balance - d.balance)
         return (
@@ -242,21 +240,59 @@ export default function Deudas({ refreshKey }) {
               <span className="num">pagado {fmt0(paid)}</span>
             </div>
             <div className="flex gap8 mt14">
-              <button className="btn small" onClick={() => setModal({ type: 'pay', debt: d })}>Abonar</button>
+              <button className="btn small" onClick={() => setModal({ type: 'debtpay', debt: d })}>Abonar</button>
               <button className="btn ghost small" onClick={() => setModal({ type: 'form', debt: d })}>Editar</button>
             </div>
           </div>
         )
       })}
+      <button className="btn ghost" onClick={() => setModal({ type: 'form', debt: null })}>+ Agregar otra deuda</button>
+    </>
+  )
+}
 
-      {debts.length > 0 && <Simulator debts={debts} />}
+export default function Deudas({ refreshKey, categories, section, setSection }) {
+  const [data, setData] = useState(null)
+  const [modal, setModal] = useState(null)
+  const [version, setVersion] = useState(0)
 
-      <button className="btn ghost" onClick={() => setModal({ type: 'form', debt: null })}>
-        + Agregar deuda
-      </button>
+  const load = useCallback(() => {
+    Promise.all([api('/api/debts'), api('/api/cards'), api('/api/loans'), api('/api/upcoming?days=45')])
+      .then(([debts, cards, loans, upcoming]) => setData({ debts, cards, loans, upcoming }))
+      .catch(() => {})
+  }, [])
 
-      {modal?.type === 'form' && <DebtForm debt={modal.debt} onClose={() => setModal(null)} onSaved={saved} />}
-      {modal?.type === 'pay' && <PaymentForm debt={modal.debt} onClose={() => setModal(null)} onSaved={saved} />}
+  useEffect(load, [load, refreshKey, version])
+
+  if (!data) return <span className="spin" />
+
+  const reload = () => setVersion((v) => v + 1)
+  const saved = () => { setModal(null); reload() }
+  const close = () => setModal(null)
+  const total = [...data.debts, ...data.cards, ...data.loans].reduce((s, d) => s + d.balance, 0)
+
+  return (
+    <>
+      <div className="seg tabs">
+        {SECTIONS.map(([id, label]) => (
+          <button key={id} className={section === id ? 'active plain' : ''} onClick={() => setSection(id)}>{label}</button>
+        ))}
+      </div>
+
+      {section === 'proximos' && <Proximos upcoming={data.upcoming} setModal={setModal} />}
+      {section === 'tarjetas' && <Tarjetas cards={data.cards} version={version} setModal={setModal} reload={reload} />}
+      {section === 'prestamos' && <Prestamos loans={data.loans} version={version} setModal={setModal} reload={reload} />}
+      {section === 'plan' && <Plan debts={data.debts} total={total} setModal={setModal} />}
+
+      {modal?.type === 'pay' && (
+        <CreditPayForm target={modal.target} presets={modal.presets} categories={categories} onClose={close} onSaved={saved} />
+      )}
+      {modal?.type === 'card' && <CardForm card={modal.card} onClose={close} onSaved={saved} />}
+      {modal?.type === 'stmt' && <StatementForm card={modal.card} statement={modal.statement} onClose={close} onSaved={saved} />}
+      {modal?.type === 'msi' && <MsiForm card={modal.card} plan={modal.plan} onClose={close} onSaved={saved} />}
+      {modal?.type === 'loan' && <LoanForm loan={modal.loan} onClose={close} onSaved={saved} />}
+      {modal?.type === 'form' && <DebtForm debt={modal.debt} onClose={close} onSaved={saved} />}
+      {modal?.type === 'debtpay' && <PaymentForm debt={modal.debt} onClose={close} onSaved={saved} />}
     </>
   )
 }

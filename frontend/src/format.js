@@ -51,3 +51,30 @@ export const payoffDate = (n) => {
   d.setMonth(d.getMonth() + n)
   return `${MONTHS_SHORT[d.getMonth()]} ${d.getFullYear()}`
 }
+
+const WEEKDAYS_SHORT = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb']
+const parseISO = (iso) => {
+  const [y, m, d] = iso.split('-').map(Number)
+  return new Date(y, m - 1, d)
+}
+
+// "jue 10 dic"
+export const shortDate = (iso) => {
+  if (!iso) return '—'
+  const d = parseISO(iso)
+  return `${WEEKDAYS_SHORT[d.getDay()]} ${d.getDate()} ${MONTHS_SHORT[d.getMonth()]}`
+}
+// "dic 2027"
+export const monthYear = (iso) => (iso ? `${MONTHS_SHORT[parseISO(iso).getMonth()]} ${iso.slice(0, 4)}` : '—')
+export const monthName = (iso) => MONTHS[parseISO(iso).getMonth()]
+
+// días que faltan -> texto
+export const relDays = (n) => {
+  if (n < 0) return n === -1 ? 'venció ayer' : `venció hace ${-n} días`
+  if (n === 0) return 'hoy'
+  if (n === 1) return 'mañana'
+  return `en ${n} días`
+}
+
+export const num = (v) => parseFloat(String(v).replace(/[^0-9.]/g, '')) || 0
+export const onlyNum = (set) => (e) => set(e.target.value.replace(/[^0-9.]/g, ''))

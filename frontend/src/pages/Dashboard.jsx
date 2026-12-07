@@ -1,14 +1,20 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api'
-import { dateLabel, fmt, fmt0 } from '../format'
+import { dateLabel, fmt, fmt0, monthName } from '../format'
 import { Bar, Donut, MonthPicker, TrendBars } from '../components/ui'
+import { UpcomingRow } from './Proximos'
 
-export default function Dashboard({ month, setMonth, refreshKey, onEditTx }) {
+export default function Dashboard({ month, setMonth, refreshKey, onEditTx, onOpenUpcoming }) {
   const [data, setData] = useState(null)
+  const [upcoming, setUpcoming] = useState(null)
 
   useEffect(() => {
     api(`/api/dashboard?month=${month}`).then(setData).catch(() => {})
   }, [month, refreshKey])
+
+  useEffect(() => {
+    api('/api/upcoming?days=45').then(setUpcoming).catch(() => {})
+  }, [refreshKey])
 
   if (!data) return <span className="spin" />
 
@@ -27,6 +33,23 @@ export default function Dashboard({ month, setMonth, refreshKey, onEditTx }) {
           <span className="pill expense num">↓ {fmt0(data.expense)}</span>
         </div>
       </div>
+
+      {upcoming && (upcoming.items.length > 0 || upcoming.month_total > 0) && (
+        <div className="card" onClick={onOpenUpcoming} style={{ cursor: 'pointer' }}>
+          <div className="flex between">
+            <div className="card-title">Próximos pagos</div>
+            <span className="small mint">ver todo ›</span>
+          </div>
+          {upcoming.items.slice(0, 3).map((i) => <UpcomingRow key={`${i.kind}-${i.id}-${i.date}`} item={i} />)}
+          <div className="flex between small" style={{ marginTop: 8 }}>
+            <span className="muted">Comprometido en {monthName(upcoming.today)}</span>
+            <span className="num">
+              <b className="amber">{fmt0(upcoming.month_total)}</b>
+              <span className="muted"> · falta {fmt0(upcoming.month_pending)}</span>
+            </span>
+          </div>
+        </div>
+      )}
 
       {overBudget.length > 0 && (
         <div className="card">
