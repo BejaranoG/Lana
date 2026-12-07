@@ -7,14 +7,14 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from .config import STATIC_DIR
-from .database import Base, SessionLocal, engine
+from .database import SessionLocal
 from .routers import auth_routes, budgets, categories, dashboard, debts, goals, shortcuts, transactions
 from .seed import seed_categories
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    Base.metadata.create_all(bind=engine)
+    # El esquema lo maneja Alembic (python -m app.migrate corre antes de uvicorn)
     with SessionLocal() as db:
         seed_categories(db)
     yield

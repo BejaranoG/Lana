@@ -13,8 +13,11 @@ Backend (puerto 8000):
 ```bash
 cd backend
 pip install -r requirements.txt
+python -m app.migrate          # crea/actualiza el esquema (alembic upgrade head)
 APP_PASSWORD=miclave API_TOKEN=mitoken uvicorn app.main:app --reload
 ```
+
+Pruebas: `pip install -r requirements-dev.txt` y luego `pytest` dentro de `backend/`.
 
 Frontend con hot-reload (puerto 5173, proxy a /api):
 
@@ -46,6 +49,34 @@ Genera valores seguros con: `python3 -c "import secrets; print(secrets.token_url
 3. **Para que el SQLite persista entre deploys:** agrega un volumen al servicio con mount path `/app/data`. Sin volumen, cada deploy borra los datos.
    - Alternativa: crea un Postgres en Railway y referencia `DATABASE_URL=${{Postgres.DATABASE_URL}}` en las variables del servicio; no necesitas volumen.
 4. Genera el dominio público en **Settings → Networking**.
+
+## 🗄 Migraciones (Alembic)
+
+El esquema lo maneja Alembic (`backend/migrations/`). Al arrancar, el contenedor corre `python -m app.migrate`, que equivale a `alembic upgrade head` con un extra: si encuentra una BD con tablas pero sin la tabla `alembic_version` (creada antes de Alembic con `create_all`), primero la marca como `0001` (el esquema base) **sin modificar nada**, y luego aplica solo lo nuevo.
+
+### Primer deploy con Alembic sobre el Postgres de producción
+
+1. **Respaldo** (con `pg_dump` instalado en tu máquina). En Railway abre el servicio Postgres → *Variables* → copia `DATABASE_PUBLIC_URL`:
+   ```bash
+   pg_dump "postgresql://…DATABASE_PUBLIC_URL…" -Fc -f lana-respaldo.dump
+   ```
+2. **Deploy**: sube la rama a `main` (o haz *Redeploy*). En los logs del deploy debe aparecer:
+   ```
+   BD existente sin Alembic: marcando como 0001 (no se modifica nada)
+   INFO [alembic.runtime.migration] Running upgrade 0001 -> 0002, ...
+   ```
+3. **Verifica** en Postgres → *Data* → *Query*: `SELECT version_num FROM alembic_version;` debe dar la última revisión.
+
+Si prefieres hacerlo a mano antes del deploy (desde `backend/`, con las dependencias instaladas):
+```bash
+DATABASE_URL="postgresql://…DATABASE_PUBLIC_URL…" alembic stamp 0001
+DATABASE_URL="postgresql://…DATABASE_PUBLIC_URL…" alembic upgrade head
+```
+
+Si algo sale mal, restaura el respaldo: `pg_restore --clean --no-owner -d "postgresql://…" lana-respaldo.dump`. En Postgres cada migración corre en una transacción: si falla, no deja cambios a medias y el contenedor no arranca.
+
+### Cambios futuros al esquema
+Edita `app/models.py` y genera la migración desde `backend/`: `alembic revision --autogenerate -m "lo que cambió"`. Revísala antes de subirla. `tests/test_migrations.py` falla si los modelos y las migraciones no coinciden.
 
 ## 📱 Instalarla como app (PWA)
 

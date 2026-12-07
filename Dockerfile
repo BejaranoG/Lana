@@ -16,4 +16,5 @@ COPY --from=frontend /build/dist ./static
 
 ENV STATIC_DIR=/app/static
 # En Railway monta un volumen en /app/data para que el SQLite persista
-CMD uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}
+# Migra la BD (alembic upgrade head) y luego arranca
+CMD python -m app.migrate && exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}
