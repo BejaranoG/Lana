@@ -160,6 +160,22 @@ def test_pagos_a_tarjeta_cubren_el_periodo(client):
     assert client.get(f"/api/cards/{card['id']}").json()["balance"] == 8000
 
 
+def test_pago_tardio_cubre_el_periodo_vencido(client):
+    card = client.post("/api/cards", json={"name": "Nu", "balance": 3200, "credit_limit": 20000, "cut_day": 5}).json()
+    client.post(f"/api/cards/{card['id']}/statements", json={
+        "cut_date": "2026-11-05", "min_payment": 400, "no_interest_payment": 3200,
+    })
+    items = client.get("/api/upcoming").json()["items"]
+    assert [(i["date"], i["status"], i["amount"]) for i in items] == [
+        ("2026-11-25", "vencido", 3200),
+        ("2026-12-25", "ok", 0),  # ya pasó el corte del 5 dic: falta capturar su estado de cuenta
+    ]
+
+    # Se paga el 7 dic, después del corte del 5 dic: debe cubrir el periodo vencido de noviembre
+    client.post(f"/api/cards/{card['id']}/payments", json={"amount": 3200, "date": "2026-12-07"})
+    assert client.get("/api/upcoming").json()["items"] == []  # vencido cubierto y saldo en cero
+
+
 def test_pago_con_movimiento_y_borrado(client):
     card, _ = _setup(client)
     client.post(f"/api/cards/{card['id']}/payments", json={"amount": 500, "date": "2026-12-08", "create_transaction": True})

@@ -104,25 +104,37 @@ def _statement_for(card, cut: date):
 
 def card_periods(card, start: date, end: date, today: date) -> list[dict]:
     """Periodos cuya fecha límite cae entre start y end, con lo que toca pagar."""
-    out = []
+    periods = []
     for cut in cuts_between(start - timedelta(days=card.pay_days_after_cut + 40), end, card.cut_day):
         stmt = _statement_for(card, cut)
         due = stmt.due_date if stmt else due_for_cut(cut, card.pay_days_after_cut)
-        if not start <= due <= end:
+        if due > end:
             continue
         msi = sum(
             (a for p in card.installments for c, a in msi_schedule(p.total_amount, p.months, p.purchase_date, card.cut_day)
              if (c.year, c.month) == (cut.year, cut.month)),
             Decimal(0),
         )
-        nxt = cut_after(cut, card.cut_day)
-        paid = sum((p.amount for p in card.payments if cut < p.date <= nxt), Decimal(0))
-        # Con estado de cuenta: los montos del banco (ya incluyen las MSI).
-        # Sin él: estimado con las mensualidades MSI de ese corte.
-        target = stmt.no_interest_payment if stmt else msi
         if not stmt and (due < today or (not msi and (cut > today or card.balance <= 0))):
             # Sin estado de cuenta no hay cómo saber si un periodo pasado quedó pagado,
             # y un periodo futuro sin MSI todavía no tiene monto conocido.
+            continue
+        # Con estado de cuenta: los montos del banco (ya incluyen las MSI).
+        # Sin él: estimado con las mensualidades MSI de ese corte.
+        periods.append((cut, due, stmt, msi, stmt.no_interest_payment if stmt else msi))
+
+    # Los pagos hechos después de un corte cubren primero el periodo pendiente más viejo
+    # (un pago tardío liquida lo vencido, no el periodo siguiente).
+    pool = sorted([[p.date, Decimal(p.amount)] for p in card.payments], key=lambda x: x[0])
+    out = []
+    for cut, due, stmt, msi, target in periods:
+        paid = Decimal(0)
+        for pay in pool:
+            if pay[0] > cut and paid < target:
+                take = min(pay[1], target - paid)
+                pay[1] -= take
+                paid += take
+        if not start <= due <= end:
             continue
         covered = bool(
             (target > 0 and paid >= target)
