@@ -8,7 +8,9 @@ from fastapi.staticfiles import StaticFiles
 
 from .config import STATIC_DIR
 from .database import SessionLocal
-from .routers import auth_routes, budgets, categories, dashboard, debts, goals, shortcuts, transactions
+from .routers import (
+    auth_routes, budgets, cards, categories, dashboard, debts, goals, loans, shortcuts, transactions, upcoming,
+)
 from .seed import seed_categories
 
 
@@ -35,6 +37,9 @@ app.include_router(categories.router)
 app.include_router(transactions.router)
 app.include_router(budgets.router)
 app.include_router(debts.router)
+app.include_router(cards.router)
+app.include_router(loans.router)
+app.include_router(upcoming.router)
 app.include_router(goals.router)
 app.include_router(dashboard.router)
 app.include_router(shortcuts.router)

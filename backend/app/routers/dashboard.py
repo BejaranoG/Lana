@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from ..auth import require_auth
 from ..database import get_db
-from ..models import Budget, Category, Debt, GoalContribution, SavingsGoal, Transaction
+from ..models import Budget, Category, CreditCard, Debt, GoalContribution, Loan, SavingsGoal, Transaction
 from .transactions import month_range
 
 router = APIRouter(prefix="/api/dashboard", tags=["dashboard"], dependencies=[Depends(require_auth)])
@@ -104,8 +104,9 @@ def dashboard(month: str = Query(pattern=r"^\d{4}-\d{2}$"), db: Session = Depend
     ]
 
     # Resumen de deudas y ahorro
-    total_debt = db.scalar(
-        select(func.coalesce(func.sum(Debt.balance), 0.0)).where(Debt.archived.is_(False))
+    total_debt = sum(
+        float(db.scalar(select(func.coalesce(func.sum(m.balance), 0)).where(m.archived.is_(False))) or 0)
+        for m in (Debt, CreditCard, Loan)
     )
     total_saved = db.scalar(select(func.coalesce(func.sum(GoalContribution.amount), 0.0)))
     total_targets = db.scalar(
