@@ -20,9 +20,17 @@ TOKEN_DAYS = int(os.getenv("TOKEN_DAYS", "30"))
 _default_sqlite = "sqlite:///./data/lana.db"
 DATABASE_URL = os.getenv("DATABASE_URL", _default_sqlite)
 
-# Railway entrega postgres:// pero SQLAlchemy espera postgresql://
-if DATABASE_URL.startswith("postgres://"):
-    DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
+
+
+def pg_url(url: str) -> str:
+    """Railway entrega postgres://. Se fija el driver psycopg2 (el que instala requirements.txt):
+    desde SQLAlchemy 2.1, postgresql:// sin driver usa psycopg v3 y el arranque truena."""
+    if url.startswith(("postgres://", "postgresql://")):
+        return "postgresql+psycopg2://" + url.split("://", 1)[1]
+    return url
+
+
+DATABASE_URL = pg_url(DATABASE_URL)
 
 if DATABASE_URL.startswith("sqlite"):
     # Asegura que exista la carpeta del archivo .db

@@ -41,3 +41,12 @@ def test_bd_existente_se_marca_y_conserva_datos(tmp_path):
     assert set(LEGACY) <= set(inspect(eng).get_table_names())
     with eng.connect() as c:
         assert c.execute(text("SELECT balance FROM debts")).scalar() == 800
+
+
+def test_url_de_postgres_usa_psycopg2():
+    from app.config import pg_url
+
+    assert pg_url("postgres://u:p@h:5432/db") == "postgresql+psycopg2://u:p@h:5432/db"
+    assert pg_url("postgresql://u:p@h/db") == "postgresql+psycopg2://u:p@h/db"
+    assert pg_url("postgresql+psycopg2://u:p@h/db") == "postgresql+psycopg2://u:p@h/db"
+    assert pg_url("sqlite:///./data/lana.db") == "sqlite:///./data/lana.db"
