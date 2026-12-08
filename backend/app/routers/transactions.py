@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
+from ..config import today as config_today
 from ..auth import require_auth
 from ..database import get_db
 from ..models import Transaction
@@ -44,7 +45,7 @@ def list_transactions(
 def create_transaction(body: TransactionIn, db: Session = Depends(get_db)):
     data = body.model_dump()
     if data["date"] is None:
-        data["date"] = date.today()
+        data["date"] = config_today()
     tx = Transaction(**data)
     db.add(tx)
     db.commit()

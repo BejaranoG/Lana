@@ -4,17 +4,21 @@ Se autentican con el header `X-Api-Token` (variable de entorno API_TOKEN),
 para no lidiar con JWT desde un atajo. Las respuestas incluyen un campo
 `message` listo para mostrarse en una notificación o leerse con Siri.
 """
-from datetime import date
+from datetime import date, timedelta
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from ..config import today as config_today
 from ..auth import require_api_token
 from ..database import get_db
 from ..models import Category, Transaction
 from ..schemas import ShortcutTransactionIn
+from .. import credit
+from ..credit import upcoming
 from .transactions import month_range
+from .upcoming import load_credit
 
 router = APIRouter(prefix="/api/shortcuts", tags=["shortcuts"], dependencies=[Depends(require_api_token)])
 
@@ -45,12 +49,12 @@ def shortcut_transaction(body: ShortcutTransactionIn, db: Session = Depends(get_
         amount=body.amount,
         category_id=cat.id if cat else None,
         note=body.note,
-        date=date.today(),
+        date=config_today(),
     )
     db.add(tx)
     db.commit()
 
-    start, end = month_range(date.today().strftime("%Y-%m"))
+    start, end = month_range(config_today().strftime("%Y-%m"))
     month_total = db.scalar(
         select(func.coalesce(func.sum(Transaction.amount), 0.0)).where(
             Transaction.kind == "expense", Transaction.date >= start, Transaction.date < end
@@ -64,7 +68,7 @@ def shortcut_transaction(body: ShortcutTransactionIn, db: Session = Depends(get_
 
 @router.get("/summary")
 def shortcut_summary(db: Session = Depends(get_db)):
-    today = date.today()
+    today = config_today()
     start, end = month_range(today.strftime("%Y-%m"))
 
     def total(kind: str, s, e) -> float:
@@ -108,3 +112,42 @@ def shortcut_categories(kind: str = "expense", db: Session = Depends(get_db)):
     """Lista de nombres de categorías, útil para armar un menú en el atajo."""
     cats = db.scalars(select(Category).where(Category.kind == kind).order_by(Category.position)).all()
     return {"categories": [c.name for c in cats]}
+
+
+DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
+
+
+def _when(d: date, today: date) -> str:
+    n = (d - today).days
+    if n < 0:
+        return f"vencido desde el {DIAS[d.weekday()]} {d.day}"
+    if n == 0:
+        return "hoy"
+    if n == 1:
+        return "mañana"
+    return f"el {DIAS[d.weekday()]}" if n < 7 else f"el {DIAS[d.weekday()]} {d.day}"
+
+
+def upcoming_message(items: list[dict], today: date) -> str:
+    if not items:
+        return "No tienes pagos pendientes esta semana."
+    parts = []
+    for i in items:
+        left = i["amount"] - i["paid"]
+        what = f"${left:,.0f}" if left > 0 else "monto por confirmar (captura tu estado de cuenta)"
+        parts.append(f"{i['name']} {what} {_when(i['date'], today)}")
+    total = sum(max(0.0, i["amount"] - i["paid"]) for i in items)
+    return f"Esta semana pagas: {', '.join(parts)}. Total: ${total:,.0f}."
+
+
+@router.get("/upcoming")
+def shortcut_upcoming(days: int = Query(7, ge=1, le=60), db: Session = Depends(get_db)):
+    """Pagos de tarjetas y préstamos de los próximos días (y lo vencido), listo para Siri."""
+    today = credit.today()
+    data = upcoming(*load_credit(db), today, days)
+    items = [i for i in data["items"] if i["date"] <= today + timedelta(days=days)]
+    return {
+        "items": [{"name": i["name"], "date": i["date"], "amount": round(i["amount"] - i["paid"], 2), "status": i["status"]}
+                  for i in items],
+        "message": upcoming_message(items, today),
+    }

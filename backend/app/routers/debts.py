@@ -1,10 +1,11 @@
-from datetime import date
-
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from ..config import today as config_today
 from ..auth import require_auth
+from .. import credit
+from ..credit import simulation_items
 from ..database import get_db
 from ..models import Debt, DebtPayment
 from ..schemas import (
@@ -17,6 +18,7 @@ from ..schemas import (
     SimulateIn,
     SimulateOut,
 )
+from .upcoming import load_credit
 
 router = APIRouter(prefix="/api/debts", tags=["debts"], dependencies=[Depends(require_auth)])
 
@@ -83,7 +85,7 @@ def register_payment(debt_id: int, body: DebtPaymentIn, db: Session = Depends(ge
     payment = DebtPayment(
         debt_id=debt_id,
         amount=body.amount,
-        date=body.date or date.today(),
+        date=body.date or config_today(),
         note=body.note,
     )
     db.add(payment)
@@ -107,7 +109,7 @@ def _simulate(debts: list[dict], extra: float, strategy: str) -> SimStrategyResu
         items.sort(key=lambda d: -d["rate"])
 
     total_interest = 0.0
-    results: dict[int, SimDebtResult] = {}
+    results: dict[str, SimDebtResult] = {}
     month = 0
 
     while any(d["balance"] > 0.005 for d in items):
@@ -151,8 +153,10 @@ def _simulate(debts: list[dict], extra: float, strategy: str) -> SimStrategyResu
 
         # 4. Registrar liquidaciones
         for d in items:
-            if d["balance"] <= 0.005 and d["id"] not in results:
-                results[d["id"]] = SimDebtResult(
+            if d["balance"] <= 0.005 and d["key"] not in results:
+                results[d["key"]] = SimDebtResult(
+                    key=d["key"],
+                    kind=d["kind"],
                     debt_id=d["id"],
                     name=d["name"],
                     payoff_month=month,
@@ -171,9 +175,12 @@ def _simulate(debts: list[dict], extra: float, strategy: str) -> SimStrategyResu
 
 @router.post("/simulate", response_model=SimulateOut)
 def simulate(body: SimulateIn, db: Session = Depends(get_db)):
+    """Plan de pago con todo: deudas sueltas + tarjetas (las MSI al 0%) + préstamos."""
     debts = db.scalars(select(Debt).where(Debt.archived.is_(False), Debt.balance > 0)).all()
     base = [
         {
+            "key": f"debt-{d.id}",
+            "kind": "debt",
             "id": d.id,
             "name": d.name,
             "balance": d.balance,
@@ -183,6 +190,7 @@ def simulate(body: SimulateIn, db: Session = Depends(get_db)):
         }
         for d in debts
     ]
+    base += [{**i, "interest": 0.0} for i in simulation_items(*load_credit(db), credit.today())]
     snowball = _simulate(base, body.extra_monthly, "snowball")
     avalanche = _simulate(base, body.extra_monthly, "avalanche")
     saved = round(snowball.total_interest - avalanche.total_interest, 2)
@@ -192,4 +200,5 @@ def simulate(body: SimulateIn, db: Session = Depends(get_db)):
         avalanche=avalanche,
         recommended=recommended,
         interest_saved=abs(saved),
+        min_total=round(sum(d["min_payment"] for d in base), 2),
     )

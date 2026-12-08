@@ -13,13 +13,14 @@ const TABS = [
   { id: 'inicio', label: 'Inicio', icon: '🏡' },
   { id: 'movs', label: 'Movs', icon: '🧾' },
   { id: 'presup', label: 'Presup.', icon: '📊' },
-  { id: 'deudas', label: 'Deudas', icon: '⚖️' },
+  { id: 'deudas', label: 'Deudas', icon: '💳' },
   { id: 'ahorro', label: 'Ahorro', icon: '🌱' },
 ]
 
 export default function App() {
   const [authed, setAuthed] = useState(!!getToken())
   const [tab, setTab] = useState('inicio')
+  const [debtSection, setDebtSection] = useState('proximos')
   const [month, setMonth] = useState(currentMonth())
   const [categories, setCategories] = useState([])
   const [txModal, setTxModal] = useState(null) // {tx} | {tx:null} para nuevo
@@ -61,7 +62,10 @@ export default function App() {
       </div>
 
       {tab === 'inicio' && (
-        <Dashboard month={month} setMonth={setMonth} refreshKey={refreshKey} onEditTx={(tx) => setTxModal({ tx })} />
+        <Dashboard
+          month={month} setMonth={setMonth} refreshKey={refreshKey} onEditTx={(tx) => setTxModal({ tx })}
+          onOpenUpcoming={() => { setDebtSection('proximos'); setTab('deudas') }}
+        />
       )}
       {tab === 'movs' && (
         <Movimientos month={month} setMonth={setMonth} refreshKey={refreshKey} onEditTx={(tx) => setTxModal({ tx })} />
@@ -69,7 +73,9 @@ export default function App() {
       {tab === 'presup' && (
         <Presupuestos month={month} setMonth={setMonth} categories={categories} refreshKey={refreshKey} />
       )}
-      {tab === 'deudas' && <Deudas refreshKey={refreshKey} />}
+      {tab === 'deudas' && (
+        <Deudas refreshKey={refreshKey} categories={categories} section={debtSection} setSection={setDebtSection} />
+      )}
       {tab === 'ahorro' && <Ahorro refreshKey={refreshKey} />}
 
       <nav className="bottomnav">
